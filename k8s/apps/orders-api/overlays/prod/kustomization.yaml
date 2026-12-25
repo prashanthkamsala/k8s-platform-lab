@@ -5,6 +5,18 @@ namespace: orders-prod
 
 resources:
   - ../../base
+  - external-secret.yaml
+
+patches:
+  - target:
+      kind: Deployment
+      name: orders-api
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/envFrom/-
+        value:
+          secretRef:
+            name: orders-api-secret
 
 replicas:
   - name: orders-api
