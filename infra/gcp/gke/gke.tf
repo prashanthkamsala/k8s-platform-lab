@@ -12,6 +12,10 @@ resource "google_container_cluster" "primary" {
 
   datapath_provider = "ADVANCED_DATAPATH" # GKE Dataplane V2 (Cilium eBPF)
 
+  gateway_api_config {
+    channel = "CHANNEL_STANDARD"
+  }
+
   release_channel {
     channel = "REGULAR"
   }
