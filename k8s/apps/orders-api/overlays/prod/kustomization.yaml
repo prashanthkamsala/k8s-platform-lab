@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: orders-prod
+
+resources:
+  - ../../base
+
+replicas:
+  - name: orders-api
+    count: 3
+
+images:
+  - name: orders-api
+    newName: asia-south1-docker.pkg.dev/project-0732a8d8-67b9-48c8-a9d/orders-app/orders-api
+    newTag: sha-8df5755
+    digest: sha256:30322c35779683ee127daf9c294b5e9c4cc598a93e2486c9f3516f62ccd50342
+
+configMapGenerator:
+  - name: orders-api-config
+    behavior: replace
+    literals:
+      - APP_VERSION=prod-v1
