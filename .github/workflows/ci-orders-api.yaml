@@ -1,0 +1,92 @@
+name: CI - Build, Scan & Cosign Sign orders-api
+
+on:
+  push:
+    branches: ["main", "feat/PLAT-9-supply-chain-ci-cosign"]
+    paths:
+      - "app/**"
+      - "Dockerfile"
+      - ".github/workflows/ci-orders-api.yaml"
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+  id-token: write # Required for BOTH GCP Workload Identity & Cosign keyless signing
+
+env:
+  PROJECT_ID: project-0732a8d8-67b9-48c8-a9d
+  REGION: asia-south1
+  REPO: orders-app
+  IMAGE_NAME: orders-api
+
+jobs:
+  unit-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies & run pytest
+        run: |
+          pip install -r app/requirements.txt pytest httpx
+          PYTHONPATH=app pytest -v app/test_main.py
+
+  build-scan-sign:
+    needs: unit-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set short SHA & full image URI
+        id: vars
+        run: |
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          IMAGE_URI="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/${IMAGE_NAME}"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "image_uri=${IMAGE_URI}" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${IMAGE_URI}:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to GCP via Workload Identity (Keyless)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: "projects/1020190473937/locations/global/workloadIdentityPools/github-pool/providers/github-provider"
+          service_account: "github-ci-builder@project-0732a8d8-67b9-48c8-a9d.iam.gserviceaccount.com"
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${REGION}-docker.pkg.dev --quiet
+
+      - name: Build Container Image
+        run: |
+          docker build --platform linux/amd64 -t "${{ steps.vars.outputs.image_tag }}" .
+
+      - name: Trivy CVE Security Gate (Fail on CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+          image-ref: "${{ steps.vars.outputs.image_tag }}"
+          format: "table"
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: "CRITICAL"
+
+      - name: Push Image & Capture Immutable SHA256 Digest
+        id: push
+        run: |
+          docker push "${{ steps.vars.outputs.image_tag }}"
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "${{ steps.vars.outputs.image_tag }}")
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "Pushed immutable image: ${DIGEST}"
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Keyless Sign Immutable Digest with Cosign (Sigstore OIDC)
+        env:
+          COSIGN_YES: "true"
+        run: |
+          cosign sign "${{ steps.push.outputs.digest }}"
+          echo "Signed: ${{ steps.push.outputs.digest }}"
