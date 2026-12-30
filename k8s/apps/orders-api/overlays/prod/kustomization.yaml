@@ -6,17 +6,20 @@ namespace: orders-prod
 resources:
   - ../../base
   - external-secret.yaml
+  - analysis-template.yaml
+  - rollout.yaml
 
 patches:
   - target:
       kind: Deployment
       name: orders-api
     patch: |-
-      - op: add
-        path: /spec/template/spec/containers/0/envFrom/-
-        value:
-          secretRef:
-            name: orders-api-secret
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: orders-api
+
 
 replicas:
   - name: orders-api

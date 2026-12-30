@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-api-canary
+  namespace: orders-prod
+spec:
+  selector:
+    app: orders-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: orders-api-canary-check
+  namespace: orders-prod
+spec:
+  metrics:
+    - name: orders-api-health
+      interval: 10s
+      count: 3
+      failureLimit: 1
+      successCondition: result == "orders-api"
+      provider:
+        web:
+          url: "http://orders-api-canary.orders-prod.svc.cluster.local/api/v1/orders"
+          jsonPath: "{$.service}"
