@@ -1,0 +1,39 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: orders-api-pr-previews
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - pullRequest:
+        github:
+          owner: prashanthkamsala
+          repo: k8s-platform-lab
+        requeueAfterSeconds: 90
+        filters:
+          - branchMatch: "^preview/.*"
+  template:
+    metadata:
+      name: "orders-api-pr-{{.number}}"
+      labels:
+        env: preview
+        pr: "{{.number}}"
+      finalizers:
+        - resources-finalizer.argocd.argoproj.io
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/prashanthkamsala/k8s-platform-lab.git
+        targetRevision: "{{.head_sha}}"
+        path: k8s/apps/orders-api/overlays/preview
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "orders-pr-{{.number}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
