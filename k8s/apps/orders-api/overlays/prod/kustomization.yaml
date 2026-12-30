@@ -20,11 +20,6 @@ patches:
       metadata:
         name: orders-api
 
-
-replicas:
-  - name: orders-api
-    count: 3
-
 images:
   - name: orders-api
     newName: asia-south1-docker.pkg.dev/project-0732a8d8-67b9-48c8-a9d/orders-app/orders-api
