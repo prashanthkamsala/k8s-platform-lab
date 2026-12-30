@@ -36,6 +36,17 @@ spec:
       containers:
         - name: orders-api
           image: asia-south1-docker.pkg.dev/project-0732a8d8-67b9-48c8-a9d/orders-app/orders-api@sha256:26fae2cd49d302469cb131b63f5773d06d26ae03f459584ed862b33cefab5f00
+          command: ["python3", "-c"]
+          args:
+            - |
+              from http.server import HTTPServer, BaseHTTPRequestHandler
+              class BadV2(BaseHTTPRequestHandler):
+                  def do_GET(self):
+                      if self.path == "/healthz":
+                          self.send_response(200); self.end_headers(); self.wfile.write(b'{"status":"ok"}')
+                      else:
+                          self.send_response(500); self.end_headers(); self.wfile.write(b'{"error":"v2 bug"}')
+              HTTPServer(("0.0.0.0", 8080), BadV2).serve_forever()
           ports:
             - containerPort: 8080
           envFrom:
